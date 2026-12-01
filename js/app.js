@@ -2,7 +2,7 @@
 import { SCHEDULE_TAB, addPost, saveSchedule, setStatus } from './actions.js';
 import { CONFIG } from './config.js';
 import { AuthError, currentAccount, hasClientId, loadSettings, readTabs, saveSettings, signIn, signOut, signedInAccounts, userInfo } from './google.js';
-import { DEFAULT_SETTINGS, PLATFORMS, PLATFORM_ORDER, buildModel, compact, duration, sheetId, spark, suggestTimes, timeLabel } from './model.js';
+import { DEFAULT_SETTINGS, PLATFORMS, PLATFORM_ORDER, buildModel, compact, duration, parseSchedule, sheetId, spark, suggestTimes, timeLabel } from './model.js';
 import { h, icon, s } from './ui.js';
 
 const app = document.getElementById('app');
@@ -37,7 +37,9 @@ const logo = (kind, cls, alt) => [
 ];
 const ARIVU_ALT = 'ARIVU — Automated Reach, Insights, Visibility, Utility';
 
-function route() { const r = (location.hash.match(/^#\/(\w+)/) || [])[1]; return ROUTES.some((x) => x.id === r) ? r : 'home'; }
+// Pages that post from an Excel file add posts there, not here.
+function routes() { return ROUTES.filter((x) => !(x.id === 'new' && state.model?.pipeline)); }
+function route() { const r = (location.hash.match(/^#\/(\w+)/) || [])[1]; return routes().some((x) => x.id === r) ? r : 'home'; }
 
 function render() {
   app.replaceChildren(view());
@@ -184,9 +186,17 @@ async function loadData() {
     readTabs(sheetId(st.contentSheet), [st.contentTab || 'Content', SCHEDULE_TAB]),
     sheetId(st.hubSheet) ? readTabs(sheetId(st.hubSheet), ['DailyStats', 'PostStats', 'Pages']) : Promise.resolve({}),
   ]);
-  state.raw = { contentValues: content[st.contentTab || 'Content'], scheduleValues: content[SCHEDULE_TAB], hub, now: null, title: content._title };
+  // ARIVU names its posts tab in the Schedule tab for pages that post from an Excel file: show that one.
+  let tab = st.contentTab || 'Content';
+  let values = content[tab];
+  const info = parseSchedule(content[SCHEDULE_TAB]);
+  if (info.source === 'schedule-file' && info.postsTab && info.postsTab !== tab) {
+    tab = info.postsTab;
+    values = (await readTabs(sheetId(st.contentSheet), [tab]))[tab];
+  }
+  state.raw = { contentValues: values, scheduleValues: content[SCHEDULE_TAB], hub, now: null, title: content._title, tab };
   state.loadedAt = new Date();
-  state.error = (content[st.contentTab || 'Content'] || []).length ? '' : `The tab “${st.contentTab}” is empty or missing in the content sheet.`;
+  state.error = (values || []).length ? '' : `The tab “${tab}” is empty or missing in the content sheet.`;
   rebuild();
 }
 
@@ -201,7 +211,7 @@ async function act(label, fn, okText) {
   if (state.busy) return;
   state.busy = true; state.error = ''; state.notice = `${label}…`; render();
   try {
-    await fn({ demo: DEMO, settings: state.settings, raw: state.raw });
+    await fn({ demo: DEMO, settings: { ...state.settings, contentTab: state.raw?.tab || state.settings.contentTab }, raw: state.raw });
     if (DEMO) rebuild(); else await loadData();
     state.notice = `${okText}${DEMO ? ' (demo: not saved anywhere)' : ''}`;
   } catch (e) {
@@ -228,12 +238,12 @@ function shell() {
   return h('div', { class: 'shell' },
     h('nav', { class: 'side', 'aria-label': 'Main' },
       h('div', { class: 'brand' }, logo('arivu', '', ARIVU_ALT), h('span', { class: 'tiny' }, `Dashboard ${CONFIG.version}${m.page.engine ? ' · Engine ' + m.page.engine : ''}`)),
-      ROUTES.map(navItem),
+      routes().map(navItem),
       h('div', { class: 'who' }, h('strong', {}, DEMO ? 'Demo' : 'Signed in'), h('br'), DEMO ? 'sample data' : (state.user?.email || '')),
       h('div', { class: 'by' }, logo('me', '', 'ME Software Solutions'), h('span', { class: 'tiny' }, 'by ME Software Solutions')),
     ),
     h('div', { class: 'main' }, page(r)),
-    h('nav', { class: 'tabbar', 'aria-label': 'Tabs' }, ROUTES.map((x) => h('a', { href: `#/${x.id}`, 'aria-current': r === x.id ? 'page' : null }, x.tab || x.label))),
+    h('nav', { class: 'tabbar', 'aria-label': 'Tabs' }, routes().map((x) => h('a', { href: `#/${x.id}`, 'aria-current': r === x.id ? 'page' : null }, x.tab || x.label))),
   );
 }
 
@@ -284,7 +294,9 @@ function page(r) {
 // ---------- cards ----------
 function nextCard() {
   const n = state.model.next;
-  if (!n) return h('section', { class: 'card', 'aria-label': 'Next post' }, h('span', { class: 'label' }, 'Next post'), h('p', {}, 'No approved posts in the queue. Approve rows in the sheet (status = Approved).'));
+  if (!n) return h('section', { class: 'card', 'aria-label': 'Next post' }, h('span', { class: 'label' }, 'Next post'), h('p', {}, state.model.pipeline
+    ? 'Nothing scheduled. In the Excel set status = approved, then sync.'
+    : 'No approved posts in the queue. Approve rows in the sheet (status = Approved).'));
   return h('section', { class: 'card next', 'aria-label': 'Next post' },
     h('div', { class: 'thumb ta' }, n.group ? h('span', { class: 'chip' }, n.group.split(' · ').pop()) : h('span'), h('div', {}, n.title.map((t) => h('div', {}, t))), h('span', { class: 'tiny', style: { fontWeight: 400 } }, `#${n.key}`)),
     h('div', { class: 'body' },
@@ -386,19 +398,21 @@ function postsTable(posts, title = 'Post performance') {
 }
 
 function skipButton(q) {
+  const later = state.model.pipeline ? 'To post it after all: set it approved in the Excel and sync.' : 'You can approve it again later.';
   return h('button', { class: 'btn', type: 'button', disabled: state.busy || null, style: { color: 'var(--bad-fg)' },
-    onclick: () => confirmAct(`Skip #${q.key}? It will not be posted (you can approve it again later).`, `Skipping #${q.key}`,
+    onclick: () => confirmAct(`Skip #${q.key}? It will not be posted. ${later}`, `Skipping #${q.key}`,
       (ctx) => setStatus(ctx, q.key, 'Skip'), `#${q.key} skipped.`) }, 'Skip');
 }
 
 function queueTable(queue, title = 'Queue') {
   const times = state.model.publishTimes.map(timeLabel).join(', ');
+  const note = state.model.pipeline ? '· times from the Excel' : `· ${state.model.publishTimes.length} a day: ${times}`;
   return h('section', { 'aria-label': title, style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
-    h('h2', { class: 'sec' }, title, ' ', h('span', { class: 'small', style: { fontWeight: 400 } }, `· ${state.model.publishTimes.length} a day: ${times}`)),
+    h('h2', { class: 'sec' }, title, ' ', h('span', { class: 'small', style: { fontWeight: 400 } }, note)),
     queue.length ? h('div', { class: 'table-wrap' }, h('table', {},
       h('thead', {}, h('tr', {}, ['When', '#', 'Post', 'Group', 'Status', ''].map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', {}, queue.map((q) => h('tr', {},
-        h('td', { style: { whiteSpace: 'nowrap' } }, q.when, q.exact ? h('div', { class: 'tiny' }, 'own time') : null), h('td', {}, h('strong', {}, q.key)),
+        h('td', { style: { whiteSpace: 'nowrap' } }, q.when, q.exact && !state.model.pipeline ? h('div', { class: 'tiny' }, 'own time') : null), h('td', {}, h('strong', {}, q.key)),
         h('td', { class: 'ta' }, q.title.join(' / ')), h('td', { class: 'ta small' }, q.group),
         h('td', {}, h('span', { class: 'pill ok' }, 'Approved')),
         h('td', {}, h('div', { class: 'row' },
@@ -410,7 +424,20 @@ function queueTable(queue, title = 'Queue') {
 }
 
 // ---------- schedule: posts per day ----------
+function pauseCard() {
+  const sc = state.model.schedule;
+  return h('section', { class: 'card', 'aria-label': 'Publishing', style: { display: 'flex', flexDirection: 'column', gap: '14px' } },
+    h('div', { class: 'top' }, h('h2', { class: 'sec' }, 'Publishing'),
+      sc.paused ? h('span', { class: 'pill warn' }, 'Paused') : h('span', { class: 'pill ok' }, 'Active')),
+    h('div', { class: 'row' }, h('button', { class: 'btn', type: 'button', disabled: state.busy || null,
+      onclick: () => act('Saving', (ctx) => saveSchedule(ctx, null, !sc.paused), sc.paused ? 'Publishing resumed.' : 'Publishing paused.') },
+    sc.paused ? 'Resume publishing' : 'Pause publishing')),
+    h('p', { class: 'tiny' }, 'Dates and times come from the Excel. While paused nothing is posted. A post whose time passes while paused may not go out later by itself: give it a new time in the Excel and sync.'),
+  );
+}
+
 function scheduleCard() {
+  if (state.model.pipeline) return pauseCard();
   const sc = state.model.schedule;
   const current = state.model.publishTimes.length ? state.model.publishTimes : ['19:00'];
   const times = state.draftTimes || current;
@@ -440,9 +467,10 @@ function scheduleCard() {
 
 // ---------- waiting for approval ----------
 function waitingTable() {
-  const list = state.model.waiting;
-  return h('section', { 'aria-label': 'Waiting for approval', style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
-    h('h2', { class: 'sec' }, 'Waiting for your approval ', h('span', { class: 'small', style: { fontWeight: 400 } }, `· ${list.length}`)),
+  const { waiting: list, pipeline } = state.model;
+  const title = pipeline ? 'Not scheduled or failed' : 'Waiting for your approval';
+  return h('section', { 'aria-label': title, style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
+    h('h2', { class: 'sec' }, `${title} `, h('span', { class: 'small', style: { fontWeight: 400 } }, `· ${list.length}${pipeline ? ' · approve in the Excel, then sync' : ''}`)),
     list.length ? h('div', { class: 'table-wrap' }, h('table', {},
       h('thead', {}, h('tr', {}, ['#', 'Post', 'Status', ''].map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', {}, list.map((w) => h('tr', {},
@@ -453,11 +481,11 @@ function waitingTable() {
         h('td', {}, h('div', { class: 'row' },
           w.preview ? h('a', { class: 'btn', href: w.preview, target: '_blank', rel: 'noopener' }, 'Preview') : null,
           w.captions.length ? h('button', { class: 'btn', type: 'button', onclick: () => showCaptions(w) }, 'Captions') : null,
-          h('button', { class: 'btn primary', type: 'button', disabled: state.busy || null,
+          pipeline ? null : h('button', { class: 'btn primary', type: 'button', disabled: state.busy || null,
             onclick: () => act(`Approving #${w.key}`, (ctx) => setStatus(ctx, w.key, 'Approved'), `#${w.key} approved.`) }, 'Approve'),
           h('button', { class: 'btn', type: 'button', disabled: state.busy || null, style: { color: 'var(--bad-fg)' },
             onclick: () => confirmAct(`Skip #${w.key}? It will not be posted.`, `Skipping #${w.key}`, (ctx) => setStatus(ctx, w.key, 'Skip'), `#${w.key} skipped.`) }, 'Skip')))))),
-    )) : h('p', { class: 'small card' }, 'Nothing is waiting. New kurals appear here after the Monday render.'),
+    )) : h('p', { class: 'small card' }, pipeline ? 'Nothing here.' : 'Nothing is waiting. New kurals appear here after the Monday render.'),
   );
 }
 

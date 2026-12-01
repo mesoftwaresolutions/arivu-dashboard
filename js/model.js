@@ -169,10 +169,13 @@ export function buildModel({ contentValues, hub, scheduleValues, settings: s, no
   const status = (r) => r.status || 'Pending';
   const order = (r) => { const n = num(r.post_order); return n === null ? 1e9 : n; };
 
+  // A page that posts from an Excel file: ARIVU fills this tab (it has synced_at) and says so in the Schedule tab.
+  const pipeline = schedule.source === 'schedule-file' && header.includes('synced_at');
+
   const postedRows = rows.filter((r) => status(r) === 'Posted');
   const timed = (r) => Boolean(r.publish_at);
   const postedToday = postedRows.filter((r) => !timed(r) && String(r.posted_at || '').startsWith(today)).length;
-  const approved = rows.filter((r) => status(r) === 'Approved' && !timed(r)).sort((a, b) => order(a) - order(b));
+  const approved = rows.filter((r) => !pipeline && status(r) === 'Approved' && !timed(r)).sort((a, b) => order(a) - order(b));
   const slots = upcomingSlots(now, settings, postedToday, Math.max(approved.length, 1));
   const whenLabel = (slot) => (slot ? `${slot.date === today ? 'Today' : dayLabel(slot.date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${timeLabel(slot.time)}` : '');
   const item = (r, slot, exact) => ({
@@ -232,7 +235,7 @@ export function buildModel({ contentValues, hub, scheduleValues, settings: s, no
     { label: 'Total followers', value: compact(followers), note: platforms.some((p) => p.followersDelta) ? `${followersDelta >= 0 ? '▲' : '▼'} ${compact(Math.abs(followersDelta))} in ${rangeDays} days` : `${platforms.length} platforms` },
     { label: 'Total views', value: compact(totalViews), note: `${allPosts.length} post links tracked` },
     { label: 'Engagement rate', value: totalViews ? `${((engaged * 100) / totalViews).toFixed(1)}%` : '—', note: `${compact(engaged)} likes, comments, shares, saves` },
-    { label: 'Posts published', value: String(postedRows.length), note: `${approved.length} approved in queue` },
+    { label: 'Posts published', value: String(postedRows.length), note: `${pipeline ? queue.length : approved.length} approved in queue` },
   ];
 
   const goals = (settings.goals || []).map((g) => {
@@ -243,10 +246,10 @@ export function buildModel({ contentValues, hub, scheduleValues, settings: s, no
   });
 
   return {
-    key, header, schedule, publishTimes: String(settings.publishTimes).split(/[\s,]+/).filter(Boolean), waiting, page: { name: pageInfo.page || '', slug: pageInfo.slug || '', live: pageInfo.live || '', engine: pageInfo.engine_version || '', updated: pageInfo.updated_at || '' },
+    key, header, schedule, pipeline, publishTimes: String(settings.publishTimes).split(/[\s,]+/).filter(Boolean), waiting, page: { name: pageInfo.page || '', slug: pageInfo.slug || '', live: pageInfo.live || '', engine: pageInfo.engine_version || '', updated: pageInfo.updated_at || '' },
     today, next, queue, counts, kpis, platforms, posts: allPosts, goals,
     calendar: calendar(today, rows, queue),
-    alerts: [...schedulerAlerts(schedule, now), ...alerts(rows, key, next, pageInfo, daily, today)],
+    alerts: [...schedulerAlerts(schedule, now, pipeline), ...alerts(rows, key, next, pageInfo, daily, today)],
   };
 }
 
@@ -280,10 +283,11 @@ function calendar(today, rows, queue) {
   });
 }
 
-function schedulerAlerts(sc, now) {
+function schedulerAlerts(sc, now, pipeline = false) {
   if (!sc.exists) return [];
   const out = [];
   if (sc.paused) out.push({ kind: 'info', text: 'Publishing is paused (Schedule).', when: '' });
+  if (pipeline) return out;                          // no outside scheduler to watch
   if (sc.lastError) out.push({ kind: 'bad', text: `Scheduler error: ${sc.lastError}`, when: '' });
   const t = Date.parse(sc.lastCheck);
   if (sc.lastCheck && Number.isFinite(t) && now - t > 90 * 60_000) {
@@ -314,6 +318,7 @@ export function parseSchedule(values) {
   return {
     exists: Boolean(values && values.length), times, paused: /^(true|yes|1|paused)$/i.test(out.paused || ''),
     lastCheck: out.last_check || '', lastDispatch: out.last_dispatch || '', lastError: out.last_error || '',
+    source: out.source || '', postsTab: out.posts_tab || '',
   };
 }
 

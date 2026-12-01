@@ -41,9 +41,9 @@ export async function setStatus(ctx, key, status) {
     .map(([f, v]) => ({ tab, row: rowIndex + 1, col: header.indexOf(f) + 1, values: [[v]] })));
 }
 
-/** Write publish times and pause into the Schedule tab (creates it when missing; other keys are kept). */
+/** Write pause (and publish times, unless null) into the Schedule tab (creates it when missing; other keys are kept). */
 export async function saveSchedule(ctx, times, paused) {
-  const wanted = { publish_times: times.join(', '), paused: paused ? 'true' : 'false' };
+  const wanted = { ...(times ? { publish_times: times.join(', ') } : {}), paused: paused ? 'true' : 'false' };
   if (ctx.demo) {
     const rows = ctx.raw.scheduleValues || (ctx.raw.scheduleValues = [['key', 'value']]);
     Object.entries(wanted).forEach(([k, v]) => { const r = rows.find((x) => x[0] === k); if (r) r[1] = v; else rows.push([k, v]); });

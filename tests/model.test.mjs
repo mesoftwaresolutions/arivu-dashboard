@@ -124,3 +124,24 @@ test('scheduler alerts', () => {
   assert.ok(paused.alerts.some((a) => a.text.includes('paused')));
   assert.ok(paused.alerts.some((a) => a.kind === 'bad' && a.text.includes('401')));
 });
+
+test('a page that posts from an Excel file: its posts tab, no daily slots, no scheduler watchdog', () => {
+  const posts = [['id', 'status', 'publish_at', 'line1', 'posted_at', 'error', 'preview_link', 'synced_at'],
+    ['a-1', 'Approved', '2026-11-04 19:00', 'One', '', '', 'https://example.test/a.mp4', 'x'],
+    ['a-2', 'Posted', '2026-11-01 19:00', 'Two', '2026-11-01 19:02', '', '', 'x'],
+    ['a-3', 'Failed', '2026-11-02 07:00', 'Three', '', 'instagram: no', '', 'x'],
+    ['a-4', 'Skip', '2026-11-05 19:00', 'Four', '', '', '', 'x']];
+  const schedule = [['key', 'value'], ['source', 'schedule-file'], ['posts_tab', 'Posts'], ['paused', 'true'], ['last_check', '2026-01-01T00:00:00Z']];
+  const m = model({ contentValues: posts, scheduleValues: schedule });
+  assert.equal(m.pipeline, true);
+  assert.equal(m.schedule.postsTab, 'Posts');
+  assert.equal(m.key, 'id');
+  assert.deepEqual(m.queue.map((q) => q.key), ['a-1']);
+  assert.equal(m.next.when.includes('7:00 PM'), true);
+  assert.deepEqual(m.waiting.map((w) => w.key), ['a-3']);
+  assert.equal(m.alerts.some((a) => a.text.includes('paused')), true);
+  assert.equal(m.alerts.some((a) => a.text.includes('Scheduler')), false);
+  assert.equal(m.kpis[3].note, '1 approved in queue');
+  // the old content tab of the same sheet keeps its old behaviour
+  assert.equal(model({ scheduleValues: schedule }).pipeline, false);
+});
