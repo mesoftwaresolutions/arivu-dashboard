@@ -103,6 +103,13 @@ export function timeLabel(t) {
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
+/** The row's made picture post (ARIVU prepare puts it on Cloudinary), '' when there is none.
+ *  Only Cloudinary links: the page's Content-Security-Policy allows no other image host. */
+export function postImage(r) {
+  const url = String(r.media_image_url || '').trim();
+  return /^https:\/\/res\.cloudinary\.com\//.test(url) ? url : '';
+}
+
 /** Upcoming publish slots: [{date, time}] starting from the next one not yet used today. */
 export function upcomingSlots(now, settings, postedToday, count) {
   const tz = settings.timezone || 'Asia/Kolkata';
@@ -181,7 +188,7 @@ export function buildModel({ contentValues, hub, scheduleValues, settings: s, no
   const item = (r, slot, exact) => ({
     key: r[key], title: rowTitle(r, key), slot, when: whenLabel(slot), exact, custom: Boolean(r.media_link),
     group: [r.pal, r.chapter_name || r.topic].filter(Boolean).join(' · ') || (r.media_link ? `Your ${r.media_type || 'post'}` : ''),
-    preview: r.preview_link || r.media_link || '', captions: captionsOf(r), notes: r.notes || '', status: status(r), row: r,
+    image: postImage(r), preview: r.preview_link || r.media_link || '', captions: captionsOf(r), notes: r.notes || '', status: status(r), row: r,
   });
   const exactRows = rows.filter((r) => status(r) === 'Approved' && timed(r))
     .map((r) => item(r, { date: r.publish_at.slice(0, 10), time: r.publish_at.slice(11, 16) }, true));

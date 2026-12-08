@@ -87,6 +87,8 @@ h2.sec { font-size: 18px; font-weight: 600; }
 /* next post */
 .next { display: flex; flex-wrap: wrap; gap: 20px; }
 .next .thumb { flex: 0 0 168px; height: 210px; border-radius: 14px; background: #2A1659; color: #FFFFFF; display: flex; flex-direction: column; justify-content: space-between; padding: 14px; font-weight: 700; font-size: 15px; line-height: 1.35; }
+.next .thumb.has-image { padding: 0; overflow: hidden; background: var(--border); }
+.next .thumb.has-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .next .thumb .chip { align-self: flex-start; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #F2C14E; color: #1B1033; }
 .next .body { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 .next h2 { font-size: 24px; font-weight: 700; }

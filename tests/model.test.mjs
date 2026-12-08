@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { buildModel, compact, duration, keyColumn, rowsFromValues, sheetId, spark, upcomingSlots } from '../js/model.js';
+import { buildModel, compact, postImage, duration, keyColumn, rowsFromValues, sheetId, spark, upcomingSlots } from '../js/model.js';
 
 const demo = JSON.parse(readFileSync(new URL('../demo/demo-data.json', import.meta.url), 'utf-8'));
 const model = (over = {}) => buildModel({ contentValues: demo.content, hub: demo.hub, settings: demo.settings, now: new Date(demo.now), ...over });
@@ -144,4 +144,12 @@ test('a page that posts from an Excel file: its posts tab, no daily slots, no sc
   assert.equal(m.kpis[3].note, '1 approved in queue');
   // the old content tab of the same sheet keeps its old behaviour
   assert.equal(model({ scheduleValues: schedule }).pipeline, false);
+});
+
+test('post picture: only a Cloudinary link is shown', () => {
+  const url = 'https://res.cloudinary.com/demo/image/upload/v1/x/prepared/7_image.png';
+  assert.equal(postImage({ media_image_url: ` ${url} ` }), url);
+  assert.equal(postImage({ media_image_url: 'https://example.com/a.png' }), '');
+  assert.equal(postImage({}), '');
+  assert.equal(model().next.image, '');
 });

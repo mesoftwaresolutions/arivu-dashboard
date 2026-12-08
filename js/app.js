@@ -298,7 +298,9 @@ function nextCard() {
     ? 'Nothing scheduled. In the Excel set status = approved, then sync.'
     : 'No approved posts in the queue. Approve rows in the sheet (status = Approved).'));
   return h('section', { class: 'card next', 'aria-label': 'Next post' },
-    h('div', { class: 'thumb ta' }, n.group ? h('span', { class: 'chip' }, n.group.split(' · ').pop()) : h('span'), h('div', {}, n.title.map((t) => h('div', {}, t))), h('span', { class: 'tiny', style: { fontWeight: 400 } }, `#${n.key}`)),
+    n.image
+      ? h('div', { class: 'thumb has-image' }, h('img', { src: n.image, alt: `Post #${n.key}`, loading: 'lazy', referrerpolicy: 'no-referrer' }))
+      : h('div', { class: 'thumb ta' }, n.group ? h('span', { class: 'chip' }, n.group.split(' · ').pop()) : h('span'), h('div', {}, n.title.map((t) => h('div', {}, t))), h('span', { class: 'tiny', style: { fontWeight: 400 } }, `#${n.key}`)),
     h('div', { class: 'body' },
       h('div', { class: 'row' }, h('span', { class: 'label' }, 'Next post'), h('span', { class: 'pill ok' }, 'Approved'), n.group ? h('span', { class: 'small ta' }, n.group) : null),
       h('h2', {}, `${n.when} · ${n.until}`),
