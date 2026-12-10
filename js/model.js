@@ -221,8 +221,9 @@ export function buildModel({ contentValues, hub, scheduleValues, settings: s, no
       followers: f1, followersDelta: f1 !== null && f0 !== null && series.length > 1 ? f1 - f0 : null,
       views: posts.length ? views : num(latest.views),
       latest, posts,
-      followerSeries: inRange.map((d) => num(d.followers) || 0),
-      viewSeries: viewSeries(postStats.filter((x) => x.platform === p), from),
+      followerSeries: inRange.filter((d) => num(d.followers) !== null).map((d) => ({ date: d.date, value: num(d.followers) })),
+      viewSeries: postSeries(postStats.filter((x) => x.platform === p), from, 'views'),
+      series: metricSeries(inRange, postStats.filter((x) => x.platform === p), from),
       handle: pageInfo[{ instagram: 'ig_handle', facebook: 'fb_page', threads: 'threads_handle', youtube: 'yt_channel', pinterest: 'pinterest_handle' }[p]] || '',
     };
   });
@@ -295,14 +296,27 @@ function latestPosts(rows) {
 }
 
 /** Total views of all this platform's posts, per day in the range (from PostStats snapshots). */
-function viewSeries(rows, from) {
+/** Graph metrics of the platform details, in the order of the boxes. */
+export const METRICS = ['followers', 'views', 'likes', 'comments', 'shares', 'saves', 'watch_time', 'posts'];
+
+/** Per day from `from`: the total of `field` over the platform's posts, each post at its latest snapshot
+ *  up to that day. field 'posts' counts the tracked posts. [] when no post ever reported the field. */
+export function postSeries(rows, from, field) {
+  if (field !== 'posts' && !rows.some((r) => num(r[field]) !== null)) return [];
   const dates = [...new Set(rows.map((r) => r.date))].sort();
   const last = {};
   const out = [];
   dates.forEach((d) => {
-    rows.filter((r) => r.date === d).forEach((r) => { last[r.post_id || r.post_url] = num(r.views) || 0; });
+    rows.filter((r) => r.date === d).forEach((r) => { last[r.post_id || r.post_url] = field === 'posts' ? 1 : num(r[field]) || 0; });
     if (d >= from) out.push({ date: d, value: Object.values(last).reduce((a, v) => a + v, 0) });
   });
+  return out;
+}
+
+/** A graph per metric: followers from DailyStats (days in range), the others from PostStats. */
+export function metricSeries(dailyInRange, postRows, from) {
+  const out = { followers: dailyInRange.filter((d) => num(d.followers) !== null).map((d) => ({ date: d.date, value: num(d.followers) })) };
+  METRICS.filter((m) => m !== 'followers').forEach((m) => { out[m] = postSeries(postRows, from, m); });
   return out;
 }
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { buildModel, combinePosts, compact, postImage, duration, keyColumn, rowsFromValues, sheetId, spark, upcomingSlots } from '../js/model.js';
+import { buildModel, combinePosts, compact, metricSeries, postSeries, postImage, duration, keyColumn, rowsFromValues, sheetId, spark, upcomingSlots } from '../js/model.js';
 
 const demo = JSON.parse(readFileSync(new URL('../demo/demo-data.json', import.meta.url), 'utf-8'));
 const model = (over = {}) => buildModel({ contentValues: demo.content, hub: demo.hub, settings: demo.settings, now: new Date(demo.now), ...over });
@@ -179,4 +179,26 @@ test('top posts, All: works on the demo data', () => {
   const all = combinePosts(m.posts);
   assert.ok(all.length > 0 && all.length <= m.posts.length);
   assert.equal(all.reduce((a, x) => a + x.views, 0), m.posts.reduce((a, x) => a + Number(x.views || 0), 0));
+});
+
+test('platform details: a graph per metric', () => {
+  const rows = [
+    { date: '2026-12-08', post_id: 'a', views: '10', likes: '1', watch_time: '' },
+    { date: '2026-12-09', post_id: 'a', views: '30', likes: '2', watch_time: '' },
+    { date: '2026-12-09', post_id: 'b', views: '5', likes: '', watch_time: '' },
+  ];
+  assert.deepEqual(postSeries(rows, '2026-12-08', 'views'), [{ date: '2026-12-08', value: 10 }, { date: '2026-12-09', value: 35 }]);
+  assert.deepEqual(postSeries(rows, '2026-12-09', 'likes'), [{ date: '2026-12-09', value: 2 }]);   // b has no likes
+  assert.deepEqual(postSeries(rows, '2026-12-08', 'posts').map((x) => x.value), [1, 2]);
+  assert.deepEqual(postSeries(rows, '2026-12-08', 'watch_time'), []);                             // never reported
+  const daily = [{ date: '2026-12-08', followers: '0' }, { date: '2026-12-09', followers: '1' }, { date: '2026-12-10', followers: '' }];
+  const all = metricSeries(daily, rows, '2026-12-08');
+  assert.deepEqual(all.followers, [{ date: '2026-12-08', value: 0 }, { date: '2026-12-09', value: 1 }]);
+  assert.deepEqual(Object.keys(all), ['followers', 'views', 'likes', 'comments', 'shares', 'saves', 'watch_time', 'posts']);
+});
+
+test('platform details: demo platforms carry every graph', () => {
+  const yt = model().platforms.find((p) => p.id === 'youtube');
+  assert.deepEqual(yt.series.views, yt.viewSeries);
+  assert.ok(yt.series.followers.length > 0);
 });

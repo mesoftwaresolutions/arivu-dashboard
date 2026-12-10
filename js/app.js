@@ -2,7 +2,7 @@
 import { SCHEDULE_TAB, addPost, saveSchedule, setStatus } from './actions.js';
 import { CONFIG } from './config.js';
 import { AuthError, currentAccount, hasClientId, loadSettings, readTabs, saveSettings, signIn, signOut, signedInAccounts, userInfo } from './google.js';
-import { DEFAULT_SETTINGS, PLATFORMS, PLATFORM_ORDER, buildModel, combinePosts, compact, duration, parseSchedule, sheetId, spark, suggestTimes, timeLabel } from './model.js';
+import { DEFAULT_SETTINGS, METRICS, PLATFORMS, PLATFORM_ORDER, buildModel, combinePosts, compact, duration, parseSchedule, sheetId, spark, suggestTimes, timeLabel } from './model.js';
 import { h, icon, s } from './ui.js';
 
 const app = document.getElementById('app');
@@ -15,7 +15,7 @@ const ROUTES = [
 
 const state = {
   user: null, settings: null, raw: null, model: null, error: '', loading: false,
-  picked: null, postsFilter: 'all', postsAll: false, range: 7, loadedAt: null, notice: '', busy: false, draftTimes: null,
+  picked: null, metric: 'views', postsFilter: 'all', postsAll: false, range: 7, loadedAt: null, notice: '', busy: false, draftTimes: null,
 };
 
 // ---------- theme (per device) ----------
@@ -104,7 +104,7 @@ function forgetPage(email) {
 }
 
 function resetPageState() {
-  Object.assign(state, { user: null, settings: null, raw: null, model: null, error: '', notice: '', picked: null, postsFilter: 'all', postsAll: false, draftTimes: null });
+  Object.assign(state, { user: null, settings: null, raw: null, model: null, error: '', notice: '', picked: null, metric: 'views', postsFilter: 'all', postsAll: false, draftTimes: null });
 }
 
 /** Switch to a remembered page (instant when this tab already has its token), or add a new one. */
@@ -383,24 +383,38 @@ function sparkSvg(values, color, height, width) {
 function detail(p) {
   const sum = (f) => p.posts.reduce((a, x) => a + (Number(x[f]) || 0), 0);
   const has = (f) => p.posts.some((x) => x[f] !== '' && x[f] !== undefined);
-  const metrics = [
-    [p.follow[0].toUpperCase() + p.follow.slice(1), compact(p.followers)],
-    ['Views', compact(p.views)],
-    ['Likes', has('likes') ? compact(sum('likes')) : '—'],
-    ['Comments', has('comments') ? compact(sum('comments')) : '—'],
-    ['Shares', has('shares') ? compact(sum('shares')) : '—'],
-    ['Saves', has('saves') ? compact(sum('saves')) : '—'],
-    ['Watch time', has('watch_time') ? duration(sum('watch_time')) : '—'],
-    ['Posts tracked', String(p.posts.length)],
-  ];
-  const series = p.viewSeries;
+  const follow = p.follow[0].toUpperCase() + p.follow.slice(1);
+  const boxes = {
+    followers: [follow, p.followers === null || p.followers === undefined ? '—' : compact(p.followers)],
+    views: ['Views', compact(p.views)],
+    likes: ['Likes', has('likes') ? compact(sum('likes')) : '—'],
+    comments: ['Comments', has('comments') ? compact(sum('comments')) : '—'],
+    shares: ['Shares', has('shares') ? compact(sum('shares')) : '—'],
+    saves: ['Saves', has('saves') ? compact(sum('saves')) : '—'],
+    watch_time: ['Watch time', has('watch_time') ? duration(sum('watch_time')) : '—'],
+    posts: ['Posts tracked', String(p.posts.length)],
+  };
+  const usable = (m) => boxes[m][1] !== '—' && (p.series?.[m] || []).length > 0;
+  const metric = usable(state.metric) ? state.metric : 'views';
+  const series = p.series?.[metric] || p.viewSeries;
+  const fmt = (v) => (metric === 'watch_time' ? duration(v) : compact(v));
+  const what = metric === 'followers' ? p.follow : metric === 'posts' ? 'posts tracked' : boxes[metric][0].toLowerCase();
   return h('div', { class: 'card detail' },
     h('div', { class: 'top' }, h('h3', { class: 'sec' }, `${p.name} · details`), p.handle ? h('span', { class: 'small' }, p.handle) : null),
-    h('div', { class: 'metrics' }, metrics.map(([l, v]) => h('div', { class: 'metric' }, h('span', { class: 'tiny' }, l), h('span', { class: 'v' }, v)))),
+    h('div', { class: 'metrics', role: 'group', 'aria-label': 'Graph of' }, METRICS.map((m) => {
+      const [label, value] = boxes[m];
+      const ok = usable(m);
+      return h('button', {
+        type: 'button', class: 'metric', disabled: ok ? null : true, 'aria-pressed': m === metric ? 'true' : 'false',
+        style: m === metric ? { borderColor: p.color } : {}, title: ok ? `Show the ${label.toLowerCase()} graph` : 'No data for a graph',
+        onclick: () => { state.metric = m; render(); },
+      }, h('span', { class: 'tiny' }, label), h('span', { class: 'v' }, value));
+    })),
     series.length > 1
-      ? h('div', {}, h('span', { class: 'small' }, `Total views of ${p.name} posts, last ${state.range} days`), sparkSvg(series.map((x) => x.value), p.color, 120, 1.2),
-        h('div', { class: 'row tiny', style: { justifyContent: 'space-between' } }, h('span', {}, series[0].date), h('span', {}, series[series.length - 1].date)))
-      : h('p', { class: 'small' }, 'The chart appears after two days of analytics.'),
+      ? h('div', {}, h('span', { class: 'small' }, `${p.name} ${what}, last ${state.range} days`), sparkSvg(series.map((x) => x.value), p.color, 120, 1.2),
+        h('div', { class: 'row tiny', style: { justifyContent: 'space-between' } },
+          h('span', {}, `${series[0].date} · ${fmt(series[0].value)}`), h('span', {}, `${series[series.length - 1].date} · ${fmt(series[series.length - 1].value)}`)))
+      : h('p', { class: 'small' }, `The ${what} graph appears after two days of analytics.`),
   );
 }
 

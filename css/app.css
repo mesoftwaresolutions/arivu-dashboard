@@ -112,6 +112,9 @@ a.plat:hover { border-color: var(--ink); }
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
 .metric { padding: 12px; border-radius: 12px; background: var(--surface2); display: flex; flex-direction: column; gap: 2px; }
 .metric .v { font-size: 20px; font-weight: 700; }
+button.metric { border: 2px solid transparent; text-align: left; font: inherit; color: inherit; cursor: pointer; min-height: 44px; }
+button.metric[aria-pressed="true"] { background: var(--surface); }
+button.metric:disabled { cursor: default; opacity: 0.6; }
 .detail { display: flex; flex-direction: column; gap: 16px; }
 
 .table-wrap { overflow-x: auto; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); }
