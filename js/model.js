@@ -260,6 +260,33 @@ export function buildModel({ contentValues, hub, scheduleValues, settings: s, no
   };
 }
 
+/** One row per content item across platforms (the "All" view of Top posts): views, likes and comments
+ *  added up, watch time only from the platforms that report it, the links per platform and the platform
+ *  with the most views. A field stays '' when no platform reported it. Sorted by views, most first. */
+export function combinePosts(posts) {
+  const by = new Map();
+  posts.forEach((x) => {
+    const k = x.content_key || x.post_url;
+    if (!by.has(k)) by.set(k, { content_key: x.content_key || '', title: x.title, group: x.group || '', posted_at: x.posted_at || '', parts: [] });
+    const c = by.get(k);
+    c.parts.push(x);
+    if (x.posted_at && (!c.posted_at || x.posted_at < c.posted_at)) c.posted_at = x.posted_at;
+  });
+  const add = (parts, f) => {
+    const have = parts.filter((x) => x[f] !== '' && x[f] !== undefined && x[f] !== null && num(x[f]) !== null);
+    return have.length ? have.reduce((a, x) => a + num(x[f]), 0) : '';
+  };
+  return [...by.values()].map(({ parts, ...c }) => {
+    const sorted = [...parts].sort((a, b) => (num(b.views) || 0) - (num(a.views) || 0)
+      || PLATFORM_ORDER.indexOf(a.platform) - PLATFORM_ORDER.indexOf(b.platform));
+    return {
+      ...c, views: add(parts, 'views') || 0, likes: add(parts, 'likes'), comments: add(parts, 'comments'), watch_time: add(parts, 'watch_time'),
+      platforms: sorted.map((x) => ({ id: x.platform, url: x.post_url, views: num(x.views) || 0 })),
+      best: sorted[0] ? { id: sorted[0].platform, views: num(sorted[0].views) || 0 } : null,
+    };
+  }).sort((a, b) => b.views - a.views);
+}
+
 /** Latest snapshot per post (PostStats keeps one row per day). */
 function latestPosts(rows) {
   const by = {};

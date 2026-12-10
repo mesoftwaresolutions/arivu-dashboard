@@ -102,6 +102,12 @@ h2.sec { font-size: 18px; font-weight: 600; }
 .plat { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; cursor: pointer; padding: 16px; border-radius: 14px; background: var(--surface); border: 2px solid var(--border); min-height: 44px; }
 .plat[aria-pressed="true"] { background: var(--surface2); }
 .plat .v { font-size: 26px; font-weight: 700; }
+.plats.mini { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+a.plat { color: inherit; text-decoration: none; }
+a.plat:hover { border-color: var(--ink); }
+.seg .seg-badge { padding: 0 6px; }
+.seg .seg-badge[aria-pressed="false"] .badge { opacity: 0.45; }
+.alert-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: inherit; text-decoration: none; border-color: var(--bad-fg); }
 .plat svg, .detail svg { width: 100%; display: block; }
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
 .metric { padding: 12px; border-radius: 12px; background: var(--surface2); display: flex; flex-direction: column; gap: 2px; }

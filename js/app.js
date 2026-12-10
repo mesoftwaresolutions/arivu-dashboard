@@ -2,7 +2,7 @@
 import { SCHEDULE_TAB, addPost, saveSchedule, setStatus } from './actions.js';
 import { CONFIG } from './config.js';
 import { AuthError, currentAccount, hasClientId, loadSettings, readTabs, saveSettings, signIn, signOut, signedInAccounts, userInfo } from './google.js';
-import { DEFAULT_SETTINGS, PLATFORMS, PLATFORM_ORDER, buildModel, compact, duration, parseSchedule, sheetId, spark, suggestTimes, timeLabel } from './model.js';
+import { DEFAULT_SETTINGS, PLATFORMS, PLATFORM_ORDER, buildModel, combinePosts, compact, duration, parseSchedule, sheetId, spark, suggestTimes, timeLabel } from './model.js';
 import { h, icon, s } from './ui.js';
 
 const app = document.getElementById('app');
@@ -15,7 +15,7 @@ const ROUTES = [
 
 const state = {
   user: null, settings: null, raw: null, model: null, error: '', loading: false,
-  picked: null, range: 7, loadedAt: null, notice: '', busy: false, draftTimes: null,
+  picked: null, postsFilter: 'all', postsAll: false, range: 7, loadedAt: null, notice: '', busy: false, draftTimes: null,
 };
 
 // ---------- theme (per device) ----------
@@ -104,7 +104,7 @@ function forgetPage(email) {
 }
 
 function resetPageState() {
-  Object.assign(state, { user: null, settings: null, raw: null, model: null, error: '', notice: '', picked: null, draftTimes: null });
+  Object.assign(state, { user: null, settings: null, raw: null, model: null, error: '', notice: '', picked: null, postsFilter: 'all', postsAll: false, draftTimes: null });
 }
 
 /** Switch to a remembered page (instant when this tab already has its token), or add a new one. */
@@ -282,13 +282,11 @@ function themeButton(extra = '') {
 function page(r) {
   if (r === 'queue') return h('div', { class: 'col' }, header('Queue'), scheduleCard(), waitingTable(), queueTable(state.model.queue), calendarCard());
   if (r === 'new') return h('div', { class: 'col' }, header('New post'), newPostForm());
-  if (r === 'stats') return h('div', { class: 'col' }, header('Analytics'), kpis(), platformsSection(), postsTable(state.model.posts));
+  if (r === 'stats') return h('div', { class: 'col' }, header('Analytics'), kpis(), platformsSection(), topPosts(), goalsCard());
   if (r === 'alerts') return h('div', { class: 'col' }, header('Alerts'), alertsCard(), h('p', { class: 'small' }, 'Phone notifications come on Telegram in the next phase.'));
   if (r === 'settings') return settingsView(false);
-  return [
-    h('div', { class: 'col' }, header(), nextCard(), kpis(), platformsSection(), postsTable(state.model.posts.slice(0, 6), 'Top posts'), queueTable(state.model.queue.slice(0, 7), 'Queue · next 7')),
-    h('aside', { class: 'aside' }, calendarCard(), alertsCard(), goalsCard()),
-  ];
+  // Home: only where the page stands today. The details live in the menus.
+  return h('div', { class: 'col' }, header(), nextCard(), kpis(), platformStrip(), alertLine());
 }
 
 // ---------- cards ----------
@@ -353,6 +351,30 @@ function platformsSection() {
   );
 }
 
+/** Home: one small box per platform; a tap opens that platform's details in Analytics. */
+function platformStrip() {
+  const ps = state.model.platforms;
+  if (!ps.length) return null;
+  return h('section', { 'aria-label': 'Platforms', style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
+    h('h2', { class: 'sec' }, 'Platforms ', h('span', { class: 'small', style: { fontWeight: 400 } }, '· tap one for details in Analytics')),
+    h('div', { class: 'plats mini' }, ps.map((p) => h('a', {
+      class: 'plat', href: '#/stats', onclick: () => { state.picked = p.id; },
+      'aria-label': `${p.name}: ${compact(p.followers)} ${p.follow}, ${compact(p.views)} views`,
+    },
+    h('span', { class: 'row' }, badge(p), h('strong', {}, p.name)),
+    h('span', { class: 'v' }, compact(p.followers)),
+    h('span', { class: 'tiny' }, `${p.follow} · ${compact(p.views)} views`)))),
+  );
+}
+
+/** Home: one line when something needs the owner (problems only); the full list is in Alerts. */
+function alertLine() {
+  const bad = state.model.alerts.filter((a) => a.kind === 'bad');
+  if (!bad.length) return null;
+  return h('a', { class: 'card alert-line', href: '#/alerts' },
+    h('span', {}, `⚠️ ${bad.length} alert${bad.length > 1 ? 's' : ''}: ${bad[0].text}`), h('span', { class: 'small' }, 'See Alerts →'));
+}
+
 function sparkSvg(values, color, height, width) {
   return s('svg', { viewBox: '0 0 120 36', height, preserveAspectRatio: 'none', 'aria-hidden': 'true' },
     s('polyline', { points: spark(values), fill: 'none', style: `stroke:${color}`, 'stroke-width': width, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
@@ -382,9 +404,47 @@ function detail(p) {
   );
 }
 
+/** Analytics: Top posts with a filter. All = one row per post across platforms; a platform = its own posts. */
+function topPosts() {
+  const ids = [...new Set(state.model.posts.map((x) => x.platform))];
+  const order = PLATFORM_ORDER.filter((p) => ids.includes(p));
+  const filter = order.includes(state.postsFilter) ? state.postsFilter : 'all';
+  const rows = filter === 'all' ? combinePosts(state.model.posts) : state.model.posts.filter((x) => x.platform === filter);
+  const shown = state.postsAll ? rows : rows.slice(0, 10);
+  const pick = (id) => () => { state.postsFilter = id; state.postsAll = false; render(); };
+  const filters = h('div', { class: 'seg', role: 'group', 'aria-label': 'Show posts of' },
+    h('button', { type: 'button', 'aria-pressed': filter === 'all' ? 'true' : 'false', onclick: pick('all') }, 'All'),
+    order.map((id) => h('button', { type: 'button', class: 'seg-badge', title: PLATFORMS[id].name, 'aria-label': PLATFORMS[id].name,
+      'aria-pressed': filter === id ? 'true' : 'false', onclick: pick(id) }, badge(PLATFORMS[id]))));
+  const more = rows.length > 10
+    ? h('button', { class: 'btn', type: 'button', onclick: () => { state.postsAll = !state.postsAll; render(); } },
+      state.postsAll ? 'Show top 10' : `Show all ${rows.length}`)
+    : null;
+  return h('section', { 'aria-label': 'Top posts', style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
+    h('div', { class: 'row', style: { justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' } }, h('h2', { class: 'sec' }, 'Top posts'), order.length ? filters : null),
+    !rows.length ? h('p', { class: 'small card' }, 'No published posts tracked yet.')
+      : filter === 'all' ? combinedTable(shown) : postsTable(shown, null),
+    more,
+  );
+}
+
+function combinedTable(posts) {
+  const val = (v, f = compact) => (v === '' ? '—' : f(Number(v)));
+  return h('div', { class: 'table-wrap' }, h('table', {},
+    h('thead', {}, h('tr', {}, ['Post', 'Platforms', 'Views', 'Likes', 'Comments', 'Watch time', 'Posted'].map((t) => h('th', { scope: 'col' }, t)))),
+    h('tbody', {}, posts.map((x) => h('tr', {},
+      h('td', { class: 'ta' }, x.title),
+      h('td', {}, h('div', { class: 'row', style: { gap: '4px', flexWrap: 'wrap' } },
+        x.platforms.map((p) => h('a', { href: p.url, target: '_blank', rel: 'noopener', title: `${PLATFORMS[p.id].name}: ${compact(p.views)} views`, 'aria-label': `Open on ${PLATFORMS[p.id].name}` }, badge(PLATFORMS[p.id])))),
+        x.best && x.platforms.length > 1 ? h('div', { class: 'tiny' }, `best: ${PLATFORMS[x.best.id].short} ${compact(x.best.views)}`) : null),
+      h('td', {}, h('strong', {}, compact(x.views))), h('td', {}, val(x.likes)), h('td', {}, val(x.comments)),
+      h('td', {}, val(x.watch_time, duration)), h('td', { class: 'small' }, x.posted_at || '')))),
+  ));
+}
+
 function postsTable(posts, title = 'Post performance') {
   return h('section', { 'aria-label': title, style: { display: 'flex', flexDirection: 'column', gap: '12px' } },
-    h('h2', { class: 'sec' }, title),
+    title ? h('h2', { class: 'sec' }, title) : null,
     posts.length ? h('div', { class: 'table-wrap' }, h('table', {},
       h('thead', {}, h('tr', {}, ['Post', 'Platform', 'Views', 'Likes', 'Comments', 'Watch time', 'Posted'].map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', {}, posts.map((x) => {

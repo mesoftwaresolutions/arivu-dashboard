@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { buildModel, compact, postImage, duration, keyColumn, rowsFromValues, sheetId, spark, upcomingSlots } from '../js/model.js';
+import { buildModel, combinePosts, compact, postImage, duration, keyColumn, rowsFromValues, sheetId, spark, upcomingSlots } from '../js/model.js';
 
 const demo = JSON.parse(readFileSync(new URL('../demo/demo-data.json', import.meta.url), 'utf-8'));
 const model = (over = {}) => buildModel({ contentValues: demo.content, hub: demo.hub, settings: demo.settings, now: new Date(demo.now), ...over });
@@ -152,4 +152,31 @@ test('post picture: only a Cloudinary link is shown', () => {
   assert.equal(postImage({ media_image_url: 'https://example.com/a.png' }), '');
   assert.equal(postImage({}), '');
   assert.equal(model().next.image, '');
+});
+
+test('top posts, All: one row per post across platforms', () => {
+  const posts = [
+    { platform: 'instagram', content_key: '836', title: 'A', post_url: 'ig/836', views: '14', likes: '1', comments: '', watch_time: '37', posted_at: '2026-12-08' },
+    { platform: 'youtube', content_key: '836', title: 'A', post_url: 'yt/836', views: '686', likes: '2', comments: '', watch_time: '', posted_at: '2026-12-07' },
+    { platform: 'threads', content_key: '227', title: 'B', post_url: 'th/227', views: '8', likes: '1', comments: '0', watch_time: '', posted_at: '2026-12-06' },
+  ];
+  const all = combinePosts(posts);
+  assert.deepEqual(all.map((x) => x.content_key), ['836', '227']);
+  const a = all[0];
+  assert.equal(a.views, 700);
+  assert.equal(a.likes, 3);
+  assert.equal(a.comments, '');              // no platform reported comments
+  assert.equal(a.watch_time, 37);            // only the platforms that report it
+  assert.equal(a.posted_at, '2026-12-07');   // first time it went out
+  assert.deepEqual(a.platforms.map((p) => p.id), ['youtube', 'instagram']);
+  assert.deepEqual(a.best, { id: 'youtube', views: 686 });
+  assert.equal(all[1].comments, 0);
+  assert.deepEqual(combinePosts([]), []);
+});
+
+test('top posts, All: works on the demo data', () => {
+  const m = model();
+  const all = combinePosts(m.posts);
+  assert.ok(all.length > 0 && all.length <= m.posts.length);
+  assert.equal(all.reduce((a, x) => a + x.views, 0), m.posts.reduce((a, x) => a + Number(x.views || 0), 0));
 });
