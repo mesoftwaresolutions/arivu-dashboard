@@ -202,3 +202,9 @@ test('platform details: demo platforms carry every graph', () => {
   assert.deepEqual(yt.series.views, yt.viewSeries);
   assert.ok(yt.series.followers.length > 0);
 });
+
+test('parseSchedule: platforms switched off in the Schedule tab', () => {
+  const s = parseSchedule([['key', 'value'], ['off_instagram', 'true'], ['off_youtube', 'false'], ['off_pinterest', 'yes'], ['off_tiktok', 'true']]);
+  assert.deepEqual(s.off, ['instagram', 'pinterest']);   // false stays on, unknown names are ignored
+  assert.deepEqual(parseSchedule([]).off, []);
+});

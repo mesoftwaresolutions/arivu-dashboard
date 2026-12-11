@@ -43,7 +43,15 @@ export async function setStatus(ctx, key, status) {
 
 /** Write pause (and publish times, unless null) into the Schedule tab (creates it when missing; other keys are kept). */
 export async function saveSchedule(ctx, times, paused) {
-  const wanted = { ...(times ? { publish_times: times.join(', ') } : {}), paused: paused ? 'true' : 'false' };
+  return writeScheduleKeys(ctx, { ...(times ? { publish_times: times.join(', ') } : {}), paused: paused ? 'true' : 'false' });
+}
+
+/** Switch one platform on or off: the Schedule tab row off_<platform> (ARIVU's publish step skips it). */
+export async function savePlatformSwitch(ctx, platform, off) {
+  return writeScheduleKeys(ctx, { [`off_${platform}`]: off ? 'true' : 'false' });
+}
+
+async function writeScheduleKeys(ctx, wanted) {
   if (ctx.demo) {
     const rows = ctx.raw.scheduleValues || (ctx.raw.scheduleValues = [['key', 'value']]);
     Object.entries(wanted).forEach(([k, v]) => { const r = rows.find((x) => x[0] === k); if (r) r[1] = v; else rows.push([k, v]); });

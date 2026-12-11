@@ -365,6 +365,7 @@ export function parseSchedule(values) {
     .map((t) => t.padStart(5, '0')).sort();
   return {
     exists: Boolean(values && values.length), times, paused: /^(true|yes|1|paused)$/i.test(out.paused || ''),
+    off: PLATFORM_ORDER.filter((p) => /^(true|yes|1|off)$/i.test(out[`off_${p}`] || '')),
     lastCheck: out.last_check || '', lastDispatch: out.last_dispatch || '', lastError: out.last_error || '',
     source: out.source || '', postsTab: out.posts_tab || '',
   };

@@ -1,5 +1,5 @@
 // ARIVU dashboard app: screens, routing (#/home, #/queue, #/new, #/stats, #/alerts, #/settings) and data loading.
-import { SCHEDULE_TAB, addPost, saveSchedule, setStatus } from './actions.js';
+import { SCHEDULE_TAB, addPost, savePlatformSwitch, saveSchedule, setStatus } from './actions.js';
 import { CONFIG } from './config.js';
 import { AuthError, currentAccount, hasClientId, loadSettings, readTabs, saveSettings, signIn, signOut, signedInAccounts, userInfo } from './google.js';
 import { DEFAULT_SETTINGS, METRICS, PLATFORMS, PLATFORM_ORDER, buildModel, combinePosts, compact, duration, parseSchedule, sheetId, spark, suggestTimes, timeLabel } from './model.js';
@@ -280,7 +280,7 @@ function themeButton(extra = '') {
 }
 
 function page(r) {
-  if (r === 'queue') return h('div', { class: 'col' }, header('Queue'), scheduleCard(), waitingTable(), queueTable(state.model.queue), calendarCard());
+  if (r === 'queue') return h('div', { class: 'col' }, header('Queue'), scheduleCard(), platformSwitchCard(), waitingTable(), queueTable(state.model.queue), calendarCard());
   if (r === 'new') return h('div', { class: 'col' }, header('New post'), newPostForm());
   if (r === 'stats') return h('div', { class: 'col' }, header('Analytics'), kpis(), platformsSection(), topPosts(), goalsCard());
   if (r === 'alerts') return h('div', { class: 'col' }, header('Alerts'), alertsCard(), h('p', { class: 'small' }, 'Phone notifications come on Telegram in the next phase.'));
@@ -496,6 +496,27 @@ function queueTable(queue, title = 'Queue') {
           skipButton(q)))))),
     )) : h('p', { class: 'small card' }, 'Nothing approved yet.'),
     h('p', { class: 'tiny' }, Object.entries(state.model.counts).map(([k, v]) => `${k}: ${v}`).join(' · ')),
+  );
+}
+
+// ---------- platforms on / off ----------
+function platformSwitchCard() {
+  const sc = state.model.schedule;
+  const offCount = sc.off.length;
+  return h('section', { class: 'card', 'aria-label': 'Platforms on or off', style: { display: 'flex', flexDirection: 'column', gap: '14px' } },
+    h('div', { class: 'top' }, h('h2', { class: 'sec' }, 'Platforms'),
+      offCount ? h('span', { class: 'pill warn' }, `${offCount} off`) : h('span', { class: 'pill ok' }, 'All on')),
+    h('div', { class: 'sw-list' }, PLATFORM_ORDER.map((id) => {
+      const p = PLATFORMS[id];
+      const on = !sc.off.includes(id);
+      return h('div', { class: 'sw-row' },
+        h('span', { class: 'row' }, badge(p), h('strong', {}, p.name)),
+        h('button', { class: 'sw' + (on ? ' on' : ''), type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': `${p.name} posting`,
+          disabled: state.busy || null,
+          onclick: () => act('Saving', (ctx) => savePlatformSwitch(ctx, id, on), on ? `${p.name} switched off.` : `${p.name} switched on.`) },
+        h('span', { class: 'knob' }), h('span', { class: 'sw-label' }, on ? 'On' : 'Off')));
+    })),
+    h('p', { class: 'tiny' }, 'An Off platform is skipped when ARIVU publishes: the other platforms still post. Posts that go out while a platform is Off are not posted there later by themselves. The change reaches ARIVU on its next check (up to 30 minutes).'),
   );
 }
 

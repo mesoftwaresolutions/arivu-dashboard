@@ -189,3 +189,15 @@ dialog pre { white-space: pre-wrap; font-family: 'Mukta Malar', 'Jost', sans-ser
   .mobile-switch .switcher select { width: 100%; max-width: none; }
   .tools .desk-switch { display: none; }
 }
+
+/* platform on/off switches */
+.sw-list { display: flex; flex-direction: column; gap: 4px; }
+.sw-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border-bottom: 1px solid var(--border); }
+.sw-row:last-child { border-bottom: 0; }
+.sw { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; min-width: 92px; padding: 4px 14px 4px 4px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; }
+.sw .knob { width: 30px; height: 30px; border-radius: 50%; background: var(--btn-bg); flex: none; }
+.sw.on { flex-direction: row-reverse; padding: 4px 4px 4px 14px; background: var(--ok-bg); color: var(--ok-fg); }
+.sw.on .knob { background: var(--ok-fg); }
+.sw:disabled { opacity: .6; cursor: default; }
+.sw-label { font-weight: 600; }
