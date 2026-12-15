@@ -257,7 +257,7 @@ export function buildModel({ contentValues, hub, scheduleValues, settings: s, no
     key, header, schedule, pipeline, publishTimes: String(settings.publishTimes).split(/[\s,]+/).filter(Boolean), waiting, page: { name: pageInfo.page || '', slug: pageInfo.slug || '', live: pageInfo.live || '', engine: pageInfo.engine_version || '', updated: pageInfo.updated_at || '' },
     today, next, queue, counts, kpis, platforms, posts: allPosts, goals,
     calendar: calendar(today, rows, queue),
-    alerts: [...schedulerAlerts(schedule, now, pipeline), ...alerts(rows, key, next, pageInfo, daily, today)],
+    alerts: [...renewalAlerts(settings.renewals, today), ...schedulerAlerts(schedule, now, pipeline), ...alerts(rows, key, next, pageInfo, daily, today)],
   };
 }
 
@@ -342,6 +342,24 @@ function schedulerAlerts(sc, now, pipeline = false) {
     out.push({ kind: 'bad', text: `Scheduler has not checked in for ${Math.round((now - t) / 60_000)} min (it runs every 30).`, when: sc.lastCheck });
   }
   return out;
+}
+
+/** Settings text, one reminder per line: "2027-01-23 | GitHub token (GH_SECRETS_PAT)". Bad lines are skipped. */
+export function parseRenewals(text) {
+  return String(text || '').split(/\r?\n/).map((line) => {
+    const m = line.match(/^\s*(\d{4}-\d{2}-\d{2})\s*[|,:-]?\s*(.+?)\s*$/);
+    return m && Number.isFinite(Date.parse(m[1])) ? { date: m[1], label: m[2] } : null;
+  }).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Renewal reminders → alerts: red from 14 days before the date (and after it), plain info before that. */
+export function renewalAlerts(text, today) {
+  const t = Date.parse(today);
+  return parseRenewals(text).map((r) => {
+    const days = Math.round((Date.parse(r.date) - t) / 86400000);
+    const when = days < 0 ? `${-days} day${days === -1 ? '' : 's'} ago` : days === 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`;
+    return { kind: days <= 14 ? 'bad' : 'info', text: `Renew: ${r.label} — ${days < 0 ? 'expired' : 'expires'} ${r.date} (${when})`, when: r.date };
+  });
 }
 
 function alerts(rows, key, next, pageInfo, daily, today) {

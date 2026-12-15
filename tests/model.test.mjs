@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { buildModel, combinePosts, compact, metricSeries, postSeries, postImage, duration, keyColumn, rowsFromValues, sheetId, spark, upcomingSlots } from '../js/model.js';
+import { parseRenewals, renewalAlerts, buildModel, combinePosts, compact, metricSeries, postSeries, postImage, duration, keyColumn, rowsFromValues, sheetId, spark, upcomingSlots } from '../js/model.js';
 
 const demo = JSON.parse(readFileSync(new URL('../demo/demo-data.json', import.meta.url), 'utf-8'));
 const model = (over = {}) => buildModel({ contentValues: demo.content, hub: demo.hub, settings: demo.settings, now: new Date(demo.now), ...over });
@@ -207,4 +207,15 @@ test('parseSchedule: platforms switched off in the Schedule tab', () => {
   const s = parseSchedule([['key', 'value'], ['off_instagram', 'true'], ['off_youtube', 'false'], ['off_pinterest', 'yes'], ['off_tiktok', 'true']]);
   assert.deepEqual(s.off, ['instagram', 'pinterest']);   // false stays on, unknown names are ignored
   assert.deepEqual(parseSchedule([]).off, []);
+});
+
+test('renewal reminders: parsed, sorted, red within 14 days', () => {
+  const text = '2027-02-27 | Udhayam token\nnonsense\n2027-01-23 - GenZ token';
+  assert.deepEqual(parseRenewals(text).map((r) => r.label), ['GenZ token', 'Udhayam token']);
+  const a = renewalAlerts(text, '2027-01-10');
+  assert.equal(a[0].kind, 'bad');
+  assert.match(a[0].text, /in 13 days/);
+  assert.equal(a[1].kind, 'info');
+  assert.match(renewalAlerts('2027-01-01 | x', '2027-01-03')[0].text, /expired.*2 days ago/);
+  assert.deepEqual(renewalAlerts('', '2027-01-10'), []);
 });

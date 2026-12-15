@@ -148,7 +148,7 @@ tbody tr { border-top: 1px solid var(--border); }
 .login .by img { width: 34px; height: auto; }
 form.settings { display: flex; flex-direction: column; gap: 14px; text-align: left; }
 form.settings label { display: flex; flex-direction: column; gap: 6px; font-weight: 500; }
-form.settings input, form.settings select { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); }
+form.settings input, form.settings select, form.settings textarea { min-height: 44px; padding: 0 12px; font: inherit; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); }
 form.settings .hint { font-size: 13px; font-weight: 400; }
 
 dialog { max-width: min(640px, 92vw); border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--ink); padding: 20px; }
@@ -201,3 +201,5 @@ dialog pre { white-space: pre-wrap; font-family: 'Mukta Malar', 'Jost', sans-ser
 .sw.on .knob { background: var(--ok-fg); }
 .sw:disabled { opacity: .6; cursor: default; }
 .sw-label { font-weight: 600; }
+
+form.settings textarea { padding: 10px 12px; min-height: 80px; resize: vertical; }

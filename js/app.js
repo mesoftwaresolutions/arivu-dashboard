@@ -696,6 +696,7 @@ function settingsView(first) {
     const next = {
       nickname: f.get('nickname').trim(), logo,
       contentSheet: f.get('contentSheet').trim(), hubSheet: f.get('hubSheet').trim(), contentTab: f.get('contentTab').trim() || 'Content',
+      renewals: f.get('renewals').trim(),
       publishTimes: st.publishTimes, robotEmail: f.get('robotEmail').trim(), timezone: f.get('timezone').trim() || 'Asia/Kolkata',
       goals: [
         { platform: 'youtube', label: `YouTube: ${compact(Number(f.get('goalYt')) || 1000)} subscribers`, target: Number(f.get('goalYt')) || 1000 },
@@ -724,6 +725,9 @@ function settingsView(first) {
   field('hubSheet', 'Analytics hub sheet link', st.hubSheet, '“ARIVU Hub – <Page>”: DailyStats, PostStats, Pages tabs.'),
   field('robotEmail', 'Robot (service account) email', st.robotEmail, 'The page’s service account (…@….iam.gserviceaccount.com). Your uploads are shared with it so ARIVU can post them.', 'email'),
   field('timezone', 'Time zone', st.timezone),
+  h('label', {}, 'Renewal reminders',
+    h('textarea', { name: 'renewals', rows: 3, spellcheck: 'false', placeholder: '2027-01-23 | GitHub token (GH_SECRETS_PAT)' }, st.renewals || ''),
+    h('span', { class: 'hint' }, 'One per line: date, then what to renew. It turns red in Alerts and on Home 14 days before.')),
   field('goalYt', 'Goal: YouTube subscribers', goal(0).target, '', 'number'),
   field('goalIg', 'Goal: Instagram followers', goal(1).target, '', 'number'),
   h('button', { class: 'btn primary', type: 'submit', disabled: DEMO ? true : null }, first ? 'Save and open dashboard' : 'Save'),
